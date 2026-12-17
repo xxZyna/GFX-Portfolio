@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zyna | Portfolio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Custom cursor: upload cursor.png (32x32) next to index.html.
+     The two numbers are the click point, measured from the top left. */
+  :root { --cursor: url("cursor.png") 0 0; }
+  html, body, .tile, .viewer button { cursor: var(--cursor), auto; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { background: #0d0d0d; color: #eee; font-family: "Chivo Mono", monospace; }
+  header { width: 100%; }
+  header img, header video { display: block; width: 100%; height: auto; }
+  h1 { font-size: clamp(1.25rem, 4vw, 2rem); font-weight: 600; text-align: center; padding: 48px 16px; }
+
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); }
+
+  .tile {
+    aspect-ratio: 2100 / 2700;
+    border: 0;
+    padding: 0;
+    background: #1a1a1a;
+    color: #666;
+    font: inherit;
+    overflow: hidden;
+  }
+  .tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: filter .2s; }
+  /* Slight dim on hover (mouse and trackpad only) */
+  @media (hover: hover) { .tile:hover img { filter: brightness(.75); } }
+  .tile:focus-visible, .viewer button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+  .viewer { position: fixed; inset: 0; z-index: 10; background: #000; }
+  .viewer[hidden] { display: none; }
+  .viewer img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .viewer button {
+    position: absolute;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, .55);
+    color: #fff;
+    font: 1.5rem "Chivo Mono", monospace;
+  }
+  .close { top: calc(12px + env(safe-area-inset-top)); right: 12px; }
+  .prev  { left: 12px;  top: calc(50% - 22px); }
+  .next  { right: 12px; top: calc(50% - 22px); }
+  .count {
+    position: absolute;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: .8rem;
+    background: rgba(0, 0, 0, .55);
+    padding: 4px 10px;
+    border-radius: 12px;
+    white-space: nowrap;
+  }
+  body.locked { overflow: hidden; }
+</style>
+</head>
+<body>
+
+<header id="header"></header>
+
+<main class="grid" id="grid"></main>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Image viewer" hidden>
+  <img id="full" alt="">
+  <button class="close" id="close" aria-label="Close">&times;</button>
+  <button class="prev" id="prev" aria-label="Previous image">&#8249;</button>
+  <button class="next" id="next" aria-label="Next image">&#8250;</button>
+  <div class="count" id="count"></div>
+</div>
+
+<script>
+  // ---- Settings ----
+  const TOTAL = 30;
+  const FOLDER = "images/";
+  const EXT = "jpg";   // change to "png" or "webp" if needed
+  // Files are named 01.jpg, 02.jpg ... 30.jpg
+
+  // Header: uses the first of these files that exists
+  const HEADERS = ["header.webm", "header.webp", "header.jpg"];
+
+  function loadHeader(n) {
+    const header = document.getElementById("header");
+    const src = HEADERS[n];
+    if (!src) {
+      header.innerHTML = "<h1>Zyna | Portfolio</h1>";
+      return;
+    }
+    const isVideo = src.endsWith(".webm");
+    const el = document.createElement(isVideo ? "video" : "img");
+    if (isVideo) {
+      el.muted = el.autoplay = el.loop = el.playsInline = true;
+      el.setAttribute("aria-label", "Zyna portfolio header");
+    } else {
+      el.alt = "Zyna portfolio header";
+    }
+    el.onerror = () => loadHeader(n + 1);
+    el.src = src;
+    header.replaceChildren(el);
+  }
+  loadHeader(0);
+
+  const grid = document.getElementById("grid");
+  const viewer = document.getElementById("viewer");
+  const full = document.getElementById("full");
+  const count = document.getElementById("count");
+
+  const files = Array.from({ length: TOTAL }, (_, i) =>
+    FOLDER + String(i + 1).padStart(2, "0") + "." + EXT);
+
+  // Numbered stand-in shown until a real file is uploaded
+  const placeholder = n => "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="2100" height="2700" viewBox="0 0 2100 2700">' +
+    '<rect width="2100" height="2700" fill="' + (n % 2 ? "#1c1c1c" : "#262626") + '"/>' +
+    '<text x="1050" y="1450" fill="#777" font-family="monospace" font-size="300" text-anchor="middle">' +
+    String(n).padStart(2, "0") + '</text></svg>');
+  let current = 0;
+
+  files.forEach((src, i) => {
+    const tile = document.createElement("button");
+    tile.className = "tile";
+    tile.setAttribute("aria-label", "Open image " + (i + 1));
+
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.width = 2100;
+    img.height = 2700;
+    img.alt = "Portfolio piece " + (i + 1);
+    img.onerror = () => {
+      img.onerror = null;
+      files[i] = img.src = placeholder(i + 1);
+    };
+    img.src = src;
+
+    tile.appendChild(img);
+    tile.onclick = () => open(i);
+    grid.appendChild(tile);
+  });
+
+  function show(i) {
+    current = (i + TOTAL) % TOTAL;
+    full.src = files[current];
+    full.alt = "Portfolio piece " + (current + 1);
+    count.textContent = (current + 1) + " / " + TOTAL;
+  }
+
+  function step(dir) {
+    show(current + dir);
+  }
+
+  function open(i) {
+    show(i);
+    viewer.hidden = false;
+    grid.inert = true;
+    document.getElementById("close").focus();
+    document.body.classList.add("locked");
+    // True full screen where the browser allows it (iPhone Safari does not)
+    if (viewer.requestFullscreen) viewer.requestFullscreen().catch(() => {});
+  }
+
+  function closeViewer() {
+    if (viewer.hidden) return;
+    viewer.hidden = true;
+    grid.inert = false;
+    grid.children[current].focus();
+    document.body.classList.remove("locked");
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+
+  // Leaving full screen (Esc) also closes the viewer
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) closeViewer();
+  });
+
+  document.getElementById("close").onclick = closeViewer;
+  document.getElementById("prev").onclick = () => step(-1);
+  document.getElementById("next").onclick = () => step(1);
+
+  document.addEventListener("keydown", e => {
+    if (viewer.hidden) return;
+    if (e.key === "Escape") closeViewer();
+    if (e.key === "ArrowLeft") step(-1);
+    if (e.key === "ArrowRight") step(1);
+  });
+
+  // Swipe left or right on touch screens (ignores pinch zoom)
+  let startX = null;
+  viewer.addEventListener("touchstart", e => {
+    startX = e.touches.length === 1 ? e.touches[0].clientX : null;
+  }, { passive: true });
+  viewer.addEventListener("touchend", e => {
+    if (startX === null) return;
+    const dx = e.changedTouches[0].clientX - startX;
+    if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
+    startX = null;
+  }, { passive: true });
+</script>
+</body>
+</html>
